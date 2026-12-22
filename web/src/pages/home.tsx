@@ -18,12 +18,14 @@ export default function Home() {
   const [isScanning, setIsScanning] = useState(false)
   const [qrValue, setQrValue] = useState<string | null>(null)
   const [cameraError, setCameraError] = useState<string | null>(null)
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([])
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('')
   const result = (qrValue:string) => {
     let res = "";
     res+=qrValue.charAt(3);
     res+=qrValue.charAt(6);
     res+=qrValue.charAt(4);
-    // Примерно # # # 1 3 # 2
+    // Примерно # # (1 символ) (3 символ) # (2 символ) # #
     return res;
   }
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -54,6 +56,32 @@ export default function Home() {
     setCameraError(null)
     setIsScanning(true)
   }
+
+  const refreshCameras = async (activeDeviceId?: string) => {
+    if (!navigator.mediaDevices?.enumerateDevices) return
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      const videoDevices = devices.filter(
+        (device) => device.kind === 'videoinput' && Boolean(device.deviceId),
+      )
+      setCameras(videoDevices)
+      setSelectedCameraId((prev) => {
+        if (prev && videoDevices.some((device) => device.deviceId === prev)) {
+          return prev
+        }
+        if (activeDeviceId && videoDevices.some((device) => device.deviceId === activeDeviceId)) {
+          return activeDeviceId
+        }
+        return ''
+      })
+    } catch {
+      // Игнорируем ошибку получения списка устройств
+    }
+  }
+
+  useEffect(() => {
+    refreshCameras()
+  }, [])
 
   useEffect(() => {
     if (!isScanning) return
@@ -97,8 +125,12 @@ export default function Home() {
       }
 
       try {
+        const videoConstraints: MediaTrackConstraints = selectedCameraId
+          ? { deviceId: { exact: selectedCameraId } }
+          : { facingMode: { ideal: 'environment' } }
+
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
+          video: videoConstraints,
           audio: false,
         })
 
@@ -108,6 +140,8 @@ export default function Home() {
         }
 
         streamRef.current = stream
+        const activeDeviceId = stream.getVideoTracks()[0]?.getSettings().deviceId
+        refreshCameras(activeDeviceId)
 
         const video = videoRef.current
         if (!video) {
@@ -137,7 +171,7 @@ export default function Home() {
       cancelled = true
       stopCamera()
     }
-  }, [isScanning])
+  }, [isScanning, selectedCameraId])
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-black text-white">
@@ -190,6 +224,32 @@ export default function Home() {
               </button>
             )}
           </div>
+
+          {cameras.length > 1 && (
+            <div className="mt-4">
+              <select
+                aria-label="Выбор камеры"
+                value={selectedCameraId}
+                onChange={(e) => setSelectedCameraId(e.target.value)}
+                className="w-full max-w-xs cursor-pointer rounded-2xl border border-red-200/30 bg-red-950/60 px-4 py-2.5 text-sm text-white focus:border-red-300 focus:outline-none"
+              >
+                {!selectedCameraId && (
+                  <option value="" className="bg-red-950 text-white">
+                    Камера по умолчанию
+                  </option>
+                )}
+                {cameras.map((camera, index) => (
+                  <option
+                    key={camera.deviceId}
+                    value={camera.deviceId}
+                    className="bg-red-950 text-white"
+                  >
+                    {camera.label || `Камера ${index + 1}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {cameraError && (
             <div

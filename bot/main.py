@@ -19,7 +19,7 @@ PERSONAL_CODES = {
 
 
 def generate_qr(code: str) -> io.BytesIO:
-    data = f"{code}\n{PERSONAL_CODES[code]}"
+    data = f"\n{PERSONAL_CODES[code]}"
     img = qrcode.make(data)
     buf = io.BytesIO()
     img.save(buf)
